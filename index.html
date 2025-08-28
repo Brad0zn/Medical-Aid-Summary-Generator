@@ -1,0 +1,571 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medical Aid Summary Generator – Discovery 2025</title>
+<style>
+  :root{
+    --bg:#0b0b0e;
+    --card:#15161a;
+    --muted:#a9b0b8;
+    --text:#e9eef5;
+    --accent:#60a5fa;
+    --border:#262830;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.45}
+  h1{font-size:1.25rem;margin:0 0 0.5rem}
+  .wrap{display:grid;grid-template-columns:380px 1fr;gap:16px;min-height:100vh}
+  .panel{padding:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;box-shadow:0 8px 20px rgba(0,0,0,.2)}
+  .section-title{font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;margin:0 0 8px}
+  label{display:block;font-size:.95rem;margin:10px 0 6px}
+  input[type=number], select, textarea{
+    width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:#0f1115;color:var(--text);
+    outline:none;
+  }
+  textarea{min-height:90px;resize:vertical}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .plans{display:grid;gap:10px;max-height:48vh;overflow:auto;padding-right:2px}
+  .group{border:1px dashed var(--border);border-radius:12px;padding:10px}
+  .group h3{margin:0 0 6px;font-size:.95rem;color:#b9c2cc}
+  .plan{display:flex;gap:8px;align-items:center;margin:6px 0}
+  .plan input{transform:scale(1.05)}
+  .small{font-size:.85rem;color:var(--muted)}
+  .btn{
+    display:inline-flex;gap:8px;align-items:center;
+    background:var(--accent);color:#0b1220;border:none;border-radius:12px;padding:10px 14px;font-weight:700;cursor:pointer;
+  }
+  .btn.secondary{background:#263042;color:#d6e4ff}
+  .btn.ghost{background:transparent;border:1px solid var(--border);color:#c8d3e0}
+  .out{display:grid;gap:12px}
+  .summary{background:#0f1118;border:1px solid var(--border);border-radius:16px;padding:14px}
+  .summary h2{margin:.3rem 0 .6rem;font-size:1.05rem}
+  .summary ul{margin:.25rem 0 .25rem 1.2rem}
+  .summary li{margin:.25rem 0}
+  .flex{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .chip{background:#0c1320;border:1px solid var(--border);color:#c9d7ee;padding:4px 8px;border-radius:999px;font-size:.78rem}
+  .sticky{position:sticky;top:8px}
+  .foot{color:var(--muted);font-size:.8rem;margin-top:10px}
+  .copy{float:right}
+  .muted{color:var(--muted)}
+  .hidden{display:none}
+
+  /* -------- Responsive tweaks -------- */
+  @media (max-width:1200px){
+    .wrap{grid-template-columns:320px 1fr}
+  }
+  @media (max-width:900px){
+    .wrap{grid-template-columns:1fr}
+    .sticky{position:static}
+    .plans{max-height:unset}
+    .row{grid-template-columns:1fr}
+    .btn{width:100%;justify-content:center}
+    .card{padding:14px;border-radius:14px}
+    .panel{padding:12px}
+    h1{font-size:1.05rem}
+    .summary h2{font-size:1rem}
+    .plan{padding:6px 0}
+    .plan input{width:20px;height:20px}
+    .chip{font-size:.75rem}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <div class="card sticky">
+      <h1>Medical Aid Summary Generator – Discovery 2025</h1>
+      <div class="small">Uses <b>Total Contributions</b> per member (Principal, Adult, Child) from Discovery’s 2025 table. Principal is fixed at 1.</div>
+      
+<div class="row">
+    <div>
+      <label>Principal</label>
+      <input id="principal" type="number" value="1" min="1" step="1" disabled>
+    </div>
+
+        <div>
+          <label>Adults</label>
+          <input id="adults" type="number" min="0" step="1" value="0">
+        </div>
+        <div>
+          <label>Children</label>
+          <input id="children" type="number" min="0" step="1" value="0">
+        </div>
+      </div>
+      <label>KeyCare income band (applies only to KeyCare options)</label>
+      <select id="keycareBand">
+        <option value="0-10550">0 – 10,550</option>
+        <option value="10551-15950">10,551 – 15,950</option>
+        <option value="15951-24250">15,951 – 24,250</option>
+        <option value="24251+">24,251 +</option>
+      </select>
+
+      <label>Choose options to compare</label>
+      <div class="plans" id="plans"></div>
+
+      <div class="flex" style="margin-top:10px">
+        <button class="btn" id="build">Build summaries</button>
+        <button class="btn secondary" id="copyAll">Copy all summaries</button>
+        <span class="chip" id="count">0 selected</span>
+      </div>
+      <div class="foot">Tip: click the pencil next to any plan to tweak wording before copying. Smart/Dynamic Smart plans auto-include your network note.</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="out" id="out"></div>
+  </div>
+</div>
+
+<script>
+// ---------- Data (Total Contributions per member) ----------
+// Source: Discovery Health 2025 Contributions – TOTAL CONTRIBUTIONS (per month)
+const TOTAL = {
+  // Executive & Comprehensive & Priority & Saver & Core & Smart & KeyCare
+  "Executive plan": { main:11430, adult:11430, child:2185 },
+
+  "Classic Comprehensive": { main:9298, adult:8793, child:1856 },
+  "Classic Smart Comprehensive": { main:7945, adult:7337, child:1855 },
+
+  "Classic Priority": { main:5796, adult:4571, child:2318 },
+  "Essential Priority": { main:4981, adult:3917, child:1989 },
+
+  "Classic Saver": { main:4535, adult:3577, child:1817 },
+  "Classic Delta Saver": { main:3624, adult:2863, child:1455 },
+  "Essential Saver": { main:3634, adult:2725, child:1455 },
+  "Essential Delta Saver": { main:2898, adult:2187, child:1163 },
+  "Coastal Saver": { main:3797, adult:2855, child:1533 },
+
+  "Classic Core": { main:3652, adult:2882, child:1461 },
+  "Classic Delta Core": { main:2923, adult:2305, child:1169 },
+  "Essential Core": { main:3138, adult:2354, child:1260 },
+  "Essential Delta Core": { main:2507, adult:1887, child:1006 },
+  "Coastal Core": { main:3011, adult:2259, child:1196 },
+
+  "Classic Smart": { main:2822, adult:2227, child:1127 },
+  "Essential Smart": { main:2021, adult:2021, child:2021 },
+  "Essential Dynamic Smart": { main:1681, adult:1681, child:1681 },
+  "Active Smart": { main:1350, adult:1350, child:1350 },
+
+  // KeyCare (by band). Each entry provides a function to pick the band rates.
+  "KeyCare Plus": (band)=>{
+    if(band==="0-10550") return {main:1817, adult:1817, child:661};
+    if(band==="10551-15950") return {main:2497, adult:2497, child:704};
+    return {main:3687, adult:3687, child:986}; // 15,991 +
+  },
+  "KeyCare Core": (band)=>{
+    if(band==="0-10550") return {main:1381, adult:1381, child:361};
+    if(band==="10551-15950") return {main:1723, adult:1723, child:427};
+    return {main:2636, adult:2636, child:598}; // 15,991 +
+  },
+  "KeyCare Start": (band)=>{
+    if(band==="0-10550") return {main:1331, adult:1331, child:811};
+    if(band==="10551-15950") return {main:1952, adult:1952, child:878};
+    if(band==="15951-24250") return {main:3063, adult:3063, child:919};
+    return {main:3488, adult:3488, child:949}; // 24,251 +
+  },
+  "KeyCare Start Regional": (band)=>{
+    if(band==="0-10550") return {main:1184, adult:1184, child:713};
+    if(band==="10551-15950") return {main:1790, adult:1790, child:805};
+    if(band==="15951-24250") return {main:2790, adult:2790, child:854};
+    return {main:3178, adult:3178, child:890}; // 24,251 +
+  }
+};
+
+// Benefit templates (editable in UI). These are safe standard wordings; adjust per-plan as needed.
+
+const SMART_NOTE = "Members on the Essential Dynamic Smart and Active Smart plans have access to the Dynamic Smart Hospital Network. For planned admissions you must use our Medical Provider Search tool on the Discovery Health app and on our website to be directed to the most appropriate hospital that is conveniently close to your location based on your healthcare needs.";
+
+
+
+
+const TEMPLATES = {
+  // Default fallback
+  default: {
+    hospital: "100% of Scheme Rate. Contracted Specialists covered in full. Dynamic Smart Hospital Network. Unlimited (Co-payments: R14,750 non-network hospital; R7,500 elective non-emergency admissions; R5,250 planned home-based care). Members on the Essential Dynamic Smart and Active Smart plans, have access to the Dynamic Smart Hospital Network. For planned admissions you must use our Medical Provider Search tool on the Discovery Health app and on our website to be directed to the most appropriate hospital that is conveniently close to your location based on your healthcare needs.",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment applies for non-DSP use.",
+    oncology: "Oncology Programme subject to plan rules; co-payments may apply after thresholds.",
+    ambulance: "Discovery 911",
+    day: "No day-to-day cover",
+    maternity: "Standard maternity benefits as per plan rules."
+  },
+
+  // ---------------- EXECUTIVE & COMPREHENSIVE & PRIORITY ----------------
+  "Executive plan": {
+    hospital: "300% of Scheme Rate. Contracted Specialists covered in full. Any Hospital (Private ward up to R2,700 per day). Unlimited.",
+    chronic: "PMBs plus Additional Disease List via Discovery pharmacy network.",
+    oncology: "Oncology Programme covers first R500,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Savings & Threshold benefits (25%) for day-to-day. Scopes out-of-hospital covered up to 300% of Scheme Rate from risk (no co-pays in doctors’ rooms).",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Private ward up to R2,700. Out-of-hospital: 12 antenatal visits, 1 NIPT, selected blood tests, 2×2D scans, R5,650 essential registered devices (25% co-pay), 5 pre-/postnatal classes."
+  },
+
+  "Classic Comprehensive": {
+    hospital: "200% of Scheme Rate. Contracted Specialists covered in full. Any Hospital (Private ward up to R2,700 per day). Unlimited.",
+    chronic: "PMBs via DSP; 20% co-pay for non-DSP use.",
+    oncology: "Oncology Programme covers first R500,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Savings & Threshold benefits (25%).",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Private ward up to R2,700. Out-of-hospital: 12 antenatal visits, 1 NIPT, selected blood tests, 2×2D scans, R5,650 devices (25% co-pay), 5 pre-/postnatal classes."
+  },
+
+  "Classic Smart Comprehensive": {
+    hospital: "200% of Scheme Rate. Contracted Specialists covered in full. Smart Hospital Network (Private ward up to R2,700/day). Unlimited (R12,200 co-pay for non-network hospital).",
+    chronic: "PMBs via DSP; 20% co-pay for non-DSP use.",
+    oncology: "Oncology Programme covers first R375,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Savings & Threshold benefits (15%).",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Private ward up to R2,700. Out-of-hospital: 12 antenatal visits, 1 NIPT, selected blood tests, 2×2D scans, R5,350 devices (25% co-pay), 5 pre-/postnatal classes."
+  },
+
+  "Classic Priority": {
+    hospital: "200% of Scheme Rate. Contracted Specialists covered in full. Any Hospital. Unlimited.",
+    chronic: "PMBs via DSP; 20% co-pay for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Savings (25%) with Priority Threshold.",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 ultrasound scans, 5 pre-/postnatal classes."
+  },
+
+  "Essential Priority": {
+    hospital: "100% of Scheme Tariff. Contracted Specialists covered in full. Any Hospital. Unlimited.",
+    chronic: "PMBs via DSP; 20% co-pay for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Savings (15%) with Priority Threshold.",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 ultrasound scans, 5 pre-/postnatal classes."
+  },
+
+  // ---------------- SAVER ----------------
+  "Classic Saver": {
+    hospital: "200% of Scheme Rate. Contracted Specialists covered in full. Any Hospital. Unlimited.",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Medical Savings Account (20%) for GP/specialist, dental, optical, radiology & pathology.",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+  "Classic Delta Saver": {
+    hospital: "200% of Scheme Rate. Contracted Specialists covered in full. Delta Hospital Network. Unlimited (Co-payments: R10,700 non-network hospital; R5,250 planned home-based care).",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Medical Savings Account (20%).",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+  "Essential Saver": {
+    hospital: "100% of Scheme Rate. Contracted Specialists covered in full. Any Hospital. Unlimited.",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Medical Savings Account (10%).",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+  "Essential Delta Saver": {
+    hospital: "100% of Scheme Rate. Contracted Specialists covered in full. Delta Hospital Network. Unlimited (Co-payments: R10,700 non-network hospital; R5,250 planned home-based care).",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Medical Savings Account (10%).",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+
+  // ---------------- CORE ----------------
+  "Classic Core": {
+    hospital: "200% of Scheme Rate. Contracted Specialists covered in full. Any Hospital. Unlimited.",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "No day-to-day cover",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+  "Classic Delta Core": {
+    hospital: "200% of Scheme Rate. Contracted Specialists covered in full. Delta Hospital Network. Unlimited (Co-payments: R10,700 non-network hospital; R5,250 planned home-based care).",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "No day-to-day cover",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+  "Essential Core": {
+    hospital: "100% of Scheme Rate. Contracted Specialists covered in full. Any Hospital. Unlimited.",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "No day-to-day cover",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+  "Essential Delta Core": {
+    hospital: "100% of Scheme Rate. Contracted Specialists covered in full. Delta Hospital Network. Unlimited (Co-payments: R10,700 non-network hospital; R5,250 planned home-based care).",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "No day-to-day cover",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+  "Coastal Core": {
+    hospital: "100% of Scheme Rate. Contracted Specialists covered in full. Any Hospital in the Coastal region (WC, EC, NC, KZN). Unlimited (30% co-payment for use outside coastal region).",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "No day-to-day cover",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+
+  // ---------------- SMART ----------------
+  "Essential Dynamic Smart": {
+    hospital: "100% of Scheme Rate. Contracted Specialists covered in full. Dynamic Smart Hospital Network. Unlimited (Co-payments: R14,750 non-network hospital; R7,500 elective non-emergency admissions; R5,250 planned home-based care). Members on the Essential Dynamic Smart and Active Smart plans, have access to the Dynamic Smart Hospital Network. For planned admissions you must use our Medical Provider Search tool on the Discovery Health app and on our website to be directed to the most appropriate hospital that is conveniently close to your location based on your healthcare needs.",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Covered up to PMB level. 20% co-payment for non-DSP providers.",
+    ambulance: "Discovery 911",
+    day: "Unlimited visits at a Smart Network GP. R125 co-payment is applicable. Video consults with your Dynamic Smart Network GP covered in full.",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (emergency caesarean). Out-of-hospital: Benefits subject to GP Smart Network."
+  },
+  "Essential Smart": {
+    hospital: "100% of Scheme Rate. Contracted Specialists covered in full. Smart Hospital Network. Unlimited (Co-payments: R12,200 for use of non-network hospital and R5,250 for planned admissions that meet criteria for home-based care).",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Covered up to PMB level. 20% co-payment for non-DSP providers.",
+    ambulance: "Discovery 911",
+    day: "Unlimited visits at a Smart Network GP. R125 co-payment is applicable. Video consults with your Smart Network GP covered in full.",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (emergency caesarean). Out-of-hospital: Benefits subject to GP Smart Network."
+  },
+  "Classic Smart": {
+    hospital: "200% of Scheme Rate. Contracted Specialists covered in full. Smart Hospital Network. Unlimited (R12,200 co-pay for non-network hospital).",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "GP – Unlimited visits at a Smart Network GP. R70 co-payment is applicable. Video consults with your Smart Network GP covered in full • Specialists – Sport injuries: 2 specialist visits per beneficiary. Subject to referral of Smart Network GP • Prescribed/acute medicine – Limit of R1,905 pbpa and R3,180 pfpa for schedule 3 and above. Subject to network formulary and use of a network pharmacy (Clicks and Dis-Chem). OTC meds limit of R875 pfpa • Basic dentistry – 1 defined dental check-up pdpa. R120 co-payment is applicable",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (emergency caesarean). Out-of-hospital: Benefits subject to GP Smart Network."
+  },
+  "Active Smart": {
+    hospital: "100% of Scheme Rate at Dynamic Smart Network Hospitals. Unlimited. Co-payments: R14,750 non-network hospital, R7,500 elective non-emergency admissions, R5,250 planned home-based care. Members on the Essential Dynamic Smart and Active Smart plans, have access to the Dynamic Smart Hospital Network. For planned admissions you must use our Medical Provider Search tool on the Discovery Health app and on our website to be directed to the most appropriate hospital that is conveniently close to your location based on your healthcare needs.",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Covered up to PMB level. 20% co-payment for non-DSP providers.",
+    ambulance: "Discovery 911",
+    day: "Unlimited Smart Network GP visits (R125 co-pay), 1 dental check-up (R190 co-pay), limited optical and digital mental health tools. OTC meds up to R535. Screening, maternity, and trauma benefits included from risk.",
+    maternity: "Neonatal admissions limited to R70,000. In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (emergency caesarean). R7,500 co-payment for elective caesarean. Out-of-hospital: Subject to defined day-to-day benefits."
+  },
+
+  // ---------------- COASTAL SAVER ----------------
+  "Coastal Saver": {
+    hospital: "100% of Scheme Rate. Contracted Specialists covered in full. Any Hospital in the Coastal region (WC, EC, NC, KZN). Unlimited (30% co-payment for use outside coastal region).",
+    chronic: "PMBs via MedXpress Network Pharmacy. 20% co-payment for non-DSP use.",
+    oncology: "Oncology Programme covers first R250,000 over 12 months; unlimited thereafter with 20% co-payment.",
+    ambulance: "Discovery 911",
+    day: "Medical Savings Account (15%).",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 scans, 5 pre-/postnatal classes."
+  },
+
+  // ---------------- KEYCARE ----------------
+  "KeyCare Start": {
+    hospital: "100% of Scheme Rate. KeyCare Start Network Hospitals. Unlimited (strict limitations and protocols apply). Co-payment of R5,250 applies for planned admissions that meet criteria for home-based care.",
+    chronic: "Subject to PMB via DSP (state facilities).",
+    oncology: "Subject to PMB, use of Network cancer specialist and registration on Oncology Programme (DSP: State facilities).",
+    ambulance: "Discovery 911",
+    day: "GP – Unlimited at chosen KeyCare Start Network GP. Must nominate a GP from the network. Authorisation required after the 15th visit • Specialist – R2,780 per beneficiary (2 visits). Subject to referral by your chosen KeyCare Start GP and pre-authorisation • Basic dentistry – consultations, fillings, extractions covered through Dentist Network.",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (emergency caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 ultrasound scans, 5 pre-/postnatal classes."
+  },
+  "KeyCare Start Regional": {
+    hospital: "100% of Scheme Rate. KeyCare Start Regional Network Hospitals (WC: Century City, George, Bellville; GP: Pretoria, Johannesburg Central; MP: Mbombela, Trichardt; LP: Tzaneen, Polokwane). Unlimited (strict limitations and protocols apply). Co-payment of R5,250 for planned admissions meeting criteria for home-based care.",
+    chronic: "Subject to PMB via DSP (state facilities).",
+    oncology: "Subject to PMB, use of Network cancer specialist and registration on Oncology Programme (DSP: State facilities).",
+    ambulance: "Discovery 911",
+    day: "Unlimited online/virtual GP consultations • Specialists – R2,780 per beneficiary (2 visits) • Basic dentistry – consultations, fillings, extractions covered through Dentist Network.",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (emergency caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 ultrasound scans, 5 pre-/postnatal classes."
+  },
+  "KeyCare Core": {
+    hospital: "100% of Scheme Rate. KeyCare Network Hospitals. Unlimited (*exclusions apply). Co-payment of R5,250 for planned admissions meeting criteria for home-based care.",
+    chronic: "Subject to PMB via DSP (state facilities).",
+    oncology: "Subject to PMB, use of Network cancer specialist and registration on Oncology Programme.",
+    ambulance: "Discovery 911",
+    day: "No day-to-day cover",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (emergency caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 ultrasound scans, 5 pre-/postnatal classes."
+  },
+  "KeyCare Plus": {
+    hospital: "100% of Scheme Rate. KeyCare Network Hospitals. Unlimited (*exclusions apply). Co-payment of R5,250 for planned admissions meeting criteria for home-based care.",
+    chronic: "Subject to PMB via DSP (state facilities).",
+    oncology: "Subject to PMB, use of Network cancer specialist and registration on Oncology Programme.",
+    ambulance: "Discovery 911",
+    day: "GP – Unlimited at chosen KeyCare Network GP. Must nominate a GP from the network. Authorisation required after the 15th visit • Specialist – R5,550 per beneficiary. Subject to referral by your chosen KeyCare GP and pre-authorisation • Basic dentistry – consultations, fillings, extractions covered through Dentist Network. Certain rules and limits may apply.",
+    maternity: "In-hospital: 3 days & 2 nights (natural) / 4 days & 3 nights (emergency caesarean). Out-of-hospital: 8 antenatal visits, 1 NIPT, selected blood tests, 2 ultrasound scans, 5 pre-/postnatal classes."
+  }
+};
+// UI plan ordering per Bradley
+
+
+const ORDERED_GROUPS = [
+  {name:"KeyCare Start Regional", plans:["KeyCare Start Regional"]},
+  {name:"KeyCare Start", plans:["KeyCare Start"]},
+  {name:"KeyCare Core", plans:["KeyCare Core"]},
+  {name:"KeyCare Plus", plans:["KeyCare Plus"]},
+  {name:"Core range", plans:["Classic Core","Classic Delta Core","Essential Core","Essential Delta Core","Coastal Core"]},
+  {name:"Smart range", plans:["Active Smart","Essential Dynamic Smart","Essential Smart","Classic Smart"]},
+  {name:"Saver range", plans:["Essential Delta Saver","Essential Saver","Classic Delta Saver","Coastal Saver","Classic Saver"]},
+  {name:"Priority range", plans:["Essential Priority","Classic Priority"]},
+  {name:"Comprehensive range", plans:["Classic Smart Comprehensive","Classic Comprehensive"]},
+  {name:"Executive", plans:["Executive plan"]}
+];
+
+// Render plan checkboxes:
+const plansDiv = document.getElementById('plans');
+ORDERED_GROUPS.forEach(group=>{
+  const g = document.createElement('div');
+  g.className = 'group';
+  const h = document.createElement('h3'); h.textContent = group.name; g.appendChild(h);
+  group.plans.forEach(p=>{
+    const row = document.createElement('label'); row.className='plan';
+    const cb = document.createElement('input'); cb.type='checkbox'; cb.value=p; cb.className='pick';
+    const span = document.createElement('span'); span.textContent = p;
+    row.appendChild(cb); row.appendChild(span); g.appendChild(row);
+  });
+  plansDiv.appendChild(g);
+});
+
+// Utils:
+const currency = (x)=>"R"+(Math.round(x).toLocaleString('en-ZA'));
+const isKeyCare = (name)=>name.startsWith("KeyCare");
+const getRates = (plan, band)=>{
+  if(isKeyCare(plan)){
+    return TOTAL[plan](band);
+  }
+  return TOTAL[plan];
+};
+
+function buildOne(planName, adults, children, band){
+  const rates = getRates(planName, band);
+  const total = rates.main*1 + rates.adult*adults + rates.child*children;
+
+  // Templates
+  const t = Object.assign({}, TEMPLATES["default"], TEMPLATES[planName]||{});
+  // Smart/Dynamic Smart note: always include if plan is Smart/Dynamic Smart
+  const smartNames = ["Active Smart","Essential Dynamic Smart","Essential Smart","Classic Smart"];
+  const addSmartNote = smartNames.includes(planName) && !t.hospital.includes("Dynamic Smart") && !t.hospital.includes("Smart");
+  const hospital = t.hospital + (addSmartNote ? (" " + SMART_NOTE) : "");
+  const hospitalClean = (hospital || "").replace(/\n/g, " ");
+
+  // Build HTML summary block
+  // Build premium breakdown (show only parts that apply).
+  const parts = [];
+  if (adults > 0 || children > 0) {
+    parts.push(`Principal: ${currency(rates.main)} × 1`);
+    if (adults > 0) parts.push(`Adult: ${currency(rates.adult)} × ${adults}`);
+    if (children > 0) parts.push(`Child: ${currency(rates.child)} × ${children}`);
+  }
+  const breakdown = parts.length ? ` (${parts.join(', ')})` : '';
+
+  const prettyName = planName.startsWith("KeyCare") ? (planName) : ("Discovery "+planName);
+  const lines = [
+    `<li><b>Premium:</b> ${currency(total)}/month${breakdown}</li>`,
+    `<li><b>Hospital Cover:</b> ${escapeHtml(hospitalClean)}</li>`,
+    `<li><b>Chronic Cover:</b> ${escapeHtml(t.chronic)}</li>`,
+    `<li><b>Oncology:</b> ${escapeHtml(t.oncology)}</li>`,
+    `<li><b>Ambulance:</b> ${escapeHtml(t.ambulance)}</li>`,
+    `<li><b>Day-to-Day:</b> ${escapeHtml(t.day)}</li>`,
+    `<li><b>Maternity:</b> ${escapeHtml(t.maternity)}</li>`
+  ].join("");
+
+  return `
+    <div class="summary" data-plan="${escapeHtml(planName)}">
+      <div class="flex">
+        <h2>${escapeHtml(prettyName)}</h2>
+        <span class="chip">Adults: ${adults}</span>
+        <span class="chip">Children: ${children}</span>
+        ${isKeyCare(planName)?`<span class="chip">Band: ${escapeHtml(band)}</span>`:""}
+        <button class="btn ghost copy">Copy</button>
+        <button class="btn ghost edit">✎ Edit text</button>
+      </div>
+      <ul>${lines}</ul>
+      <textarea class="hidden"></textarea>
+    </div>
+  `;
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>]/g, (ch)=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[ch]));
+}
+
+// Build summaries
+const out = document.getElementById('out');
+document.getElementById('build').addEventListener('click', ()=>{
+  const adults = +document.getElementById('adults').value||0;
+  const children = +document.getElementById('children').value||0;
+  const band = document.getElementById('keycareBand').value;
+  const picked = Array.from(document.querySelectorAll('.pick:checked')).map(i=>i.value);
+  if(picked.length===0){ out.innerHTML = '<div class="small muted">Select at least one option.</div>'; return;}
+  out.innerHTML = picked.map(p=>buildOne(p, adults, children, band)).join('');
+});
+
+// Copy buttons
+document.getElementById('copyAll').addEventListener('click', ()=>{
+  const txt = Array.from(document.querySelectorAll('.summary')).map(s=>toPlainText(s)).join('\n\n');
+  navigator.clipboard.writeText(txt).then(()=>{
+    alert('All summaries copied to clipboard ✅');
+  });
+});
+
+// Delegated events for copy / edit
+document.addEventListener('click', (e)=>{
+  const card = e.target.closest('.summary');
+  if(!card) return;
+
+  if(e.target.classList.contains('copy')){
+    const txt = toPlainText(card);
+    navigator.clipboard.writeText(txt).then(()=>{
+      e.target.textContent = 'Copied!'; setTimeout(()=>e.target.textContent='Copy', 1000);
+    });
+  }
+  if(e.target.classList.contains('edit')){
+    const ul = card.querySelector('ul');
+    const ta = card.querySelector('textarea');
+    if(ta.classList.contains('hidden')){
+      // open editor
+      ta.value = ulToMarkdown(ul);
+      ta.classList.remove('hidden');
+      e.target.textContent = '✔ Apply';
+    }else{
+      // apply edits back
+      ul.innerHTML = markdownToList(ta.value);
+      ta.classList.add('hidden');
+      e.target.textContent = '✎ Edit text';
+    }
+  }
+});
+
+// Track selection count
+function updateCount(){
+  const c = document.querySelectorAll('.pick:checked').length;
+  document.getElementById('count').textContent = c + ' selected';
+}
+document.addEventListener('change', (e)=>{
+  if(e.target.classList.contains('pick')) updateCount();
+});
+
+// Convert HTML summary to plain text bullets for email
+function toPlainText(card){
+  const title = card.querySelector('h2').textContent.trim();
+  const items = Array.from(card.querySelectorAll('li')).map(li=>li.textContent.trim());
+  return `${title}\n• ${items.join('\n• ')}`;
+}
+
+// Small helpers to edit list as markdown-ish
+function ulToMarkdown(ul){
+  return Array.from(ul.querySelectorAll('li')).map(li=>{
+    const html = li.innerHTML
+      .replace(/<b>([^<]+)<\/b>:/gi, '**$1:**')
+      .replace(/<[^>]+>/g,'');
+    return `- ${html}`;
+  }).join('\n');
+}
+function markdownToList(md){
+  const lines = md.split('\n').map(s=>s.trim()).filter(Boolean);
+  return lines.map(line=>{
+    const t = line.replace(/^-+\s*/,'').replace(/\*\*(.+?)\*\*:/g,'<b>$1:</b>');
+    return `<li>${escapeHtml(t)}</li>`;
+  }).join('');
+}
+</script>
+</body>
+</html>
